@@ -12,7 +12,7 @@ from pydantic import BaseModel
 ROOT = Path(__file__).parent
 CONFIG_DIR = Path(os.getenv("CONFIG_DIR", "/config")); CONFIG_DIR.mkdir(parents=True, exist_ok=True)
 CONFIG_FILE = CONFIG_DIR / "settings.yaml"
-DEFAULTS = {"report_url":"https://pubg.com/en/news/11019", "github_username":"catjamstudio", "github_repo":"pubgmaprotation", "github_branch":"docker-app", "github_token":"", "discord_webhooks":[], "discord_regions":["combined","SEA"], "append_url_to_message":False, "rotation_timing_source":"report_schedule", "schedule_timezone":"America/Chicago", "local_start_datetime":"", "rollover_timestamp":1788915600, "schedule_weekday":2, "schedule_time":"01:00", "automatic_updates":True}
+DEFAULTS = {"report_url":"https://pubg.com/en/news/11019", "github_username":"catjamstudio", "github_repo":"pubgmaprotation", "github_branch":"docker-app", "github_token":"", "discord_webhooks":[], "discord_regions":["combined","SEA"], "append_url_to_message":False, "rotation_timing_source":"local_datetime", "schedule_timezone":"America/Chicago", "local_start_datetime":"", "rollover_timestamp":1788915600, "schedule_weekday":2, "schedule_time":"01:00", "automatic_updates":True}
 app = FastAPI(title="PUBG Map Rotation", version="1.0.0 build 45")
 last_schedule_key = ""
 
@@ -24,10 +24,12 @@ async def scheduler():
         except Exception: now = datetime.now(timezone.utc)
         try: target_day, target_time = int(cfg.get("schedule_weekday", 2)), str(cfg.get("schedule_time", "01:00"))
         except (TypeError, ValueError): target_day, target_time = 2, "01:00"
-        key = now.strftime("%Y-%m-%d") + target_time
-        if cfg.get("automatic_updates") and now.weekday() == target_day and now.strftime("%H:%M") == target_time and key != last_schedule_key:
+        if cfg.get("automatic_updates"):
             try:
-                parsed = parse(await fetch(cfg["report_url"])); await publish(parsed); last_schedule_key = key
+                parsed = parse(await fetch(cfg["report_url"]))
+                rotation_key = str(rotation_index(parsed["weeks"], cfg))
+                if rotation_key != last_schedule_key:
+                    await publish(parsed); last_schedule_key = rotation_key
             except Exception: pass
         await asyncio.sleep(30)
 
@@ -264,6 +266,7 @@ async def discord_test(payload:dict):
 async def home():
     page = (ROOT/"index.html").read_text()
     page = page.replace("<style>", '<link rel="stylesheet" href="/theme.css"><style>.brand-logo{width:64px;height:64px;object-fit:contain;vertical-align:middle;filter:drop-shadow(0 4px 5px #000)}.secret-field{display:flex;align-items:flex-start;gap:6px}.secret-field input{flex:1;min-width:0}.secret-field .eye{margin:6px 0 12px;min-width:64px;height:34px;padding:6px 10px;align-self:flex-start}.secret-field .eye:focus{outline:2px solid #31c48d;outline-offset:2px}#discordRegions{display:flex;flex-wrap:wrap;gap:8px 16px;margin-top:8px}#discordRegions label{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}#discordRegions input{width:auto;margin:0}.paste-fallback{margin-top:8px}.paste-fallback summary{cursor:pointer;color:#cbd5df;font-weight:700;padding:8px 0}.paste-fallback textarea{margin-top:4px}section input:not([type=checkbox]),section select,section textarea{margin-top:6px;margin-bottom:12px}section button{margin-top:10px}section .grid{row-gap:8px}</style><style>', 1)
+    page = page.replace('</style><style>', 'label:has(+ #day),label:has(+ #time),#day,#time{display:none!important}</style><style>', 1)
     page = page.replace("🪂 PUBG Map Rotation", '<img class="brand-logo" src="https://raw.githubusercontent.com/catjamstudio/pubgmaprotation/55f4513df6eec9261f1719363f70843d15c1ad38/pubghelmetlogo.png" alt="PUBG helmet logo"> PUBG Map Rotation', 1)
     page = page.replace('<input id="token" type="password" autocomplete="new-password">', '<div class="secret-field"><input id="token" type="password" autocomplete="new-password"><button type="button" class="secondary eye" onclick="toggleToken()" aria-label="Show GitHub token">Show</button></div>', 1)
     page = page.replace('<label>Update time UTC</label>', '<label>Update time</label>', 1)
