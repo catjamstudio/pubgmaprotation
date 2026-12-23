@@ -59,9 +59,12 @@ def parse(text):
         vals=[clean(c.get_text(" ",strip=True)) for c in tr.select("th,td")]
         if vals: rows.append(vals)
     plain="\n".join(" | ".join(r) for r in rows) or text
-    dates={int(n):d.replace("(Thu)","").replace("(Wed)","").strip() for n,d in re.findall(r"Week\s+(\d+)\s*(?:\|\s*)?([A-Z][a-z]+\s+\d+(?:\([A-Za-z]+\))?)",plain)}
-    if not dates:
-        dates={int(n):d.strip() for n,d in re.findall(r"Week\s+(\d+)\s+([A-Z][a-z]+\s+\d+)(?:\([A-Za-z]+\))?", text)}
+    schedule_text = re.split(r"Normal Match", plain, maxsplit=1, flags=re.I)[0]
+    schedule_dates = re.findall(r"Week\s+\d+\s*(?:\|\s*)?([A-Z][a-z]+\s+\d+)(?:\([A-Za-z]+\))?", schedule_text)
+    if not schedule_dates:
+        schedule_text = re.split(r"Normal Match", text, maxsplit=1, flags=re.I)[0]
+        schedule_dates = re.findall(r"Week\s+\d+\s+([A-Z][a-z]+\s+\d+)(?:\([A-Za-z]+\))?", schedule_text)
+    dates={index + 1: date.strip() for index, date in enumerate(schedule_dates)}
     result={n:{"week":n,"date":dates.get(n,"Not used this season"),"NA":[],"EU":[],"SEA":[],"AS":[]} for n in sorted(dates)}
     region=None
     stream = []
